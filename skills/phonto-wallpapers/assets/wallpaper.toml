@@ -1,0 +1,42 @@
+# What the wallpaper is, for Pinakothiki. Fill in every value, then delete
+# these comments and the keys you do not use. The rules are in
+# references/pinakothiki.md; `pnpm build` in the gallery checks them.
+
+# A name for the scene, at most 60 characters. Often "A ..." or "The ...".
+title = "Valleys, a workspace at a time"
+
+# The GitHub username of whoever made it and submits it. Ask; never guess.
+author = "your-github-username"
+
+# One sentence, at most 160 characters: what you see, and what it reacts to.
+summary = "Hills pan to a new valley every time you switch workspaces, under a sky that follows the hour."
+
+# Optional, at most 2000 characters. What to try, what each input does and
+# where its command is, what happens without it. A blank line between
+# paragraphs.
+description = """
+Every workspace is another valley, in its own colours, and the near hills move further than the far ones as the view pans. The sky follows your clock, and the night colours come at dark or when your desktop is in dark mode.
+
+The workspace comes from a command in inputs.toml, with one for Hyprland, Sway, niri, AeroSpace and yabai. Turn on the one for your window manager with phonto settings. Without it, it stays in the first valley.
+"""
+
+# One to six: lowercase letters, digits and dashes, at most 24 characters each.
+tags = ["landscape", "workspaces"]
+
+# An SPDX id that the gallery takes (see references/pinakothiki.md). A port
+# keeps the license of the original.
+license = "MIT"
+
+# The day it joins the gallery, as a TOML date, not a string.
+added = 2026-11-24
+
+# Optional: an https link to the work it is based on. Required in spirit for
+# a port.
+# source = "https://www.shadertoy.com/view/..."
+
+# Optional: the live preview on its gallery page.
+[preview]
+# A line under the preview: what to click or press.
+# hint = "click the hills"
+# The controls; by default the gallery picks them from what it reads.
+controls = ["workspace", "hour"]

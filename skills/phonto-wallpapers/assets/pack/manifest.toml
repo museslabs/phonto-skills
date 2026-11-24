@@ -1,0 +1,33 @@
+# Valleys: a valley of hills for each workspace. Switch workspaces and the
+# view pans to the next valley, each in its own colours. The sky follows the
+# hour, and the night colours come at dark or in dark mode.
+#
+# A template for a phonto pack with one buffer and one input. Rename it,
+# change it, and delete what you do not need.
+#
+# The workspace comes from a command that phonto runs only once the user
+# turns it on. inputs.toml suggests one for each window manager:
+#
+#   phonto settings <id> edit
+#   phonto pinakothiki:<id>
+
+name = "Valleys"
+fps = 30
+common = "common.glsl"
+
+# The state, one texel: the workspace that the view shows, eased toward the
+# one that the input gives (see state.glsl).
+[[buffer]]
+name = "state"
+shader = "state.glsl"
+size = [1, 1]
+format = "rgba32f"
+channels = [{ buffer = "state", filter = "nearest" }]
+
+[image]
+shader = "image.glsl"
+channels = [{ buffer = "state", filter = "nearest" }]
+
+# Workspace 1 until a command gives a number.
+[inputs]
+workspace = 1.0

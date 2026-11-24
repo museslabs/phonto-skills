@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Renders frames of a phonto wallpaper without touching the desktop, so that
+# you can look at them. It only runs `phonto dump`, never phonto's play mode.
+#
+#   render.sh WALLPAPER [options]
+#
+# WALLPAPER is a .glsl file or a pack folder (with manifest.toml).
+#
+#   -a, --at "1 4 10"       the seconds to render (default "1 4 10")
+#   -s, --size "WxH ..."    the size of each frame, or several sizes
+#                           (default 1280x720)
+#   -o, --out DIR           where the PNGs go (default: a new folder under
+#                           $TMPDIR or /tmp, so frames never land in a repo)
+#   -i, --input NAME=NUMS   give the input NAME these numbers, e.g. load="2 1.5 1"
+#   -c, --command NAME=CMD  give the input NAME what CMD prints (it runs once)
+#   -d, --define NAME=VAL   render a copy with `#define NAME VAL` in its shaders
+#   -l, --location LAT,LON  the [location] for iLocation, e.g. 37.98,23.73
+#   -p, --phonto PATH       the phonto binary (default $PHONTO, else phonto)
+#
+# phonto runs with a new, empty configuration in a temporary folder. So it
+# never reads or writes your own config.toml, and it never runs your own
+# [[input]] commands. Each input keeps its default from manifest.toml unless
+# you give it a value with --input or --command.
+#
+# It writes OUT/<name>-<seconds>s.png for each moment (with several sizes,
+# OUT/<name>-<WxH>-<seconds>s.png) and, with ImageMagick, OUT/<name>-sheet.png
+# with all of them, scaled down. It prints the path of each file. Judge fine
+# detail, thin lines and banding on the full-size frames, not on the sheet.
+set -euo pipefail
+
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit "${1:-0}"; }
+
+wallpaper=""
+moments="1 4 10"
+size="1280x720"
+out=""
+phonto="${PHONTO:-phonto}"
+location=""
+inputs=()
+defines=()
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -a|--at) moments="$2"; shift 2 ;;
+    -s|--size) size="$2"; shift 2 ;;
+    -o|--out) out="$2"; shift 2 ;;
+    -i|--input) inputs+=("value:$2"); shift 2 ;;
+    -c|--command) inputs+=("command:$2"); shift 2 ;;
+    -d|--define) defines+=("$2"); shift 2 ;;
+    -l|--location) location="$2"; shift 2 ;;
+    -p|--phonto) phonto="$2"; shift 2 ;;
+    -h|--help) usage 0 ;;
+    -*) echo "render.sh: unknown option $1" >&2; usage 2 >&2 ;;
+    *) [ -z "$wallpaper" ] || { echo "render.sh: one wallpaper at a time" >&2; exit 2; }
+       wallpaper="$1"; shift ;;
+  esac
+done
+[ -n "$wallpaper" ] || usage 2 >&2
+[ -e "$wallpaper" ] || { echo "render.sh: $wallpaper does not exist" >&2; exit 2; }
+command -v "$phonto" >/dev/null 2>&1 || {
+  echo "render.sh: no phonto at '$phonto'. Install phonto 0.6.0 or newer, or pass --phonto PATH" >&2
+  exit 2
+}
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/phonto-render.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/config/phonto"
+
+# A TOML basic string: backslashes and quotes escaped.
+toml_string() { printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"; }
+
+config="$work/config/phonto/config.toml"
+: > "$config"
+if [ -n "$location" ]; then
+  printf '[location]\nlatitude = %s\nlongitude = %s\n\n' "${location%%,*}" "${location#*,}" >> "$config"
+fi
+for entry in ${inputs[@]+"${inputs[@]}"}; do
+  kind="${entry%%:*}"; rest="${entry#*:}"
+  name="${rest%%=*}"; value="${rest#*=}"
+  case "$name" in
+    ''|[!A-Za-z]*|*[!A-Za-z0-9_]*) echo "render.sh: '$name' is not an input name" >&2; exit 2 ;;
+  esac
+  if [ "$kind" = value ]; then value="echo $value"; fi
+  printf '[[input]]\nname = "%s"\ncommand = %s\nevery = 1\n\n' "$name" "$(toml_string "$value")" >> "$config"
+done
+
+# With --define, render a copy, so the wallpaper itself never changes. The
+# match is the one the Pinakothiki preview uses for its `defines`.
+target="$wallpaper"
+name="$(basename "${wallpaper%/}")"
+name="${name%.glsl}"
+if [ ${#defines[@]} -gt 0 ]; then
+  copy="$work/copy"
+  mkdir -p "$copy"
+  if [ -d "$wallpaper" ]; then
+    cp -R "${wallpaper%/}/." "$copy/"
+    target="$copy"
+  else
+    cp "$wallpaper" "$copy/"
+    target="$copy/$(basename "$wallpaper")"
+  fi
+  for define in "${defines[@]}"; do
+    key="${define%%=*}"; val="${define#*=}"
+    found=0
+    while IFS= read -r file; do
+      if awk -v k="$key" 'BEGIN { re = "^[ \t]*#define[ \t]+" k "[ \t]" } $0 ~ re { f = 1 } END { exit !f }' "$file"; then
+        awk -v k="$key" -v v="$val" '
+          BEGIN { re = "^[ \t]*#define[ \t]+" k "[ \t]" }
+          $0 ~ re { match($0, "^[ \t]*#define[ \t]+" k "[ \t]+"); print substr($0, 1, RLENGTH) v; next }
+          { print }' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+        found=1
+      fi
+    done < <(find "$copy" -name '*.glsl' -type f)
+    [ "$found" = 1 ] || { echo "render.sh: no '#define $key <value>' line in the shaders" >&2; exit 2; }
+  done
+fi
+
+if [ -z "$out" ]; then
+  out="$(mktemp -d "${TMPDIR:-/tmp}/phonto-frames-$name.XXXXXX")"
+fi
+mkdir -p "$out"
+
+set -- $size
+sizes=$#
+frames=()
+for sz in $size; do
+  for at in $moments; do
+    if [ "$sizes" -gt 1 ]; then file="$out/$name-$sz-${at}s.png"; else file="$out/$name-${at}s.png"; fi
+    if ! XDG_CONFIG_HOME="$work/config" "$phonto" dump "$target" --at "$at" --size "$sz" -o "$file"; then
+      echo "render.sh: phonto dump failed at --at $at --size $sz (see the error above)" >&2
+      exit 1
+    fi
+    frames+=("$file")
+    echo "$file"
+  done
+done
+
+# One sheet with every moment, two to a row, each labelled with its time.
+if [ ${#frames[@]} -gt 1 ]; then
+  sheet="$out/$name-sheet.png"
+  montage=""
+  if command -v magick >/dev/null 2>&1; then montage="magick montage"
+  elif command -v montage >/dev/null 2>&1; then montage="montage"; fi
+  if [ -n "$montage" ] && $montage -label '%t' "${frames[@]}" -tile 2x -geometry '800x450>+6+6' \
+      -background '#808080' "$sheet" 2>/dev/null; then
+    echo "$sheet"
+  fi
+fi

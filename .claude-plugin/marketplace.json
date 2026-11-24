@@ -1,0 +1,19 @@
+{
+  "name": "museslabs",
+  "description": "Agent skills from museslabs.",
+  "owner": {
+    "name": "museslabs",
+    "url": "https://museslabs.org"
+  },
+  "plugins": [
+    {
+      "name": "phonto-wallpapers",
+      "description": "Make interactive wallpapers for phonto, render and check them without touching the desktop, and get them ready for the Pinakothiki gallery.",
+      "source": "./",
+      "homepage": "https://museslabs.org/docs/phonto/making-wallpapers/",
+      "repository": "https://github.com/museslabs/phonto-skills",
+      "keywords": ["phonto", "wallpaper", "shader", "glsl", "shadertoy", "pinakothiki"],
+      "skills": ["./skills/phonto-wallpapers"]
+    }
+  ]
+}
