@@ -60,3 +60,7 @@ The skill also works without a network connection. Its files hold every rule tha
 - [Interactive wallpapers](https://museslabs.org/docs/phonto/interactive-wallpapers/), the phonto documentation for people who play them.
 - [Publishing on Pinakothiki](https://museslabs.org/docs/phonto/publishing/), and the [submission guide](https://pinakothiki.museslabs.org/submit/) of the gallery.
 - [Pinakothiki](https://pinakothiki.museslabs.org), the gallery, and its repository [museslabs/pinakothiki](https://github.com/museslabs/pinakothiki).
+
+## License
+
+The skill is under the MIT license. See [LICENSE](LICENSE). This includes the templates and `sun.glsl`, so a wallpaper that starts from them can have any license.

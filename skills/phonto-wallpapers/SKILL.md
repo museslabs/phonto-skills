@@ -1,6 +1,7 @@
 ---
 name: phonto-wallpapers
 description: Make interactive desktop wallpapers for phonto (GLSL ES 3.00 shaders in Shadertoy style, as one .glsl file or a pack folder with manifest.toml) and get them ready to submit to the Pinakothiki gallery. Use this whenever the user wants to create, port, fix, speed up or publish a phonto wallpaper or a shader wallpaper for Wayland or macOS; port a Shadertoy shader to the desktop; make a wallpaper react to the time, the sun, dark mode, the pointer, clicks, the keyboard, the battery, sound, several displays or the output of a command; write a manifest.toml, inputs.toml or wallpaper.toml; render frames with `phonto dump`; or open a pull request to museslabs/pinakothiki. Use it even if the user only says "live wallpaper", "animated wallpaper" or "desktop shader" and phonto is installed.
+license: MIT
 ---
 
 # phonto wallpapers

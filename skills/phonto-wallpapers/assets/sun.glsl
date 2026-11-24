@@ -1,7 +1,8 @@
 // The sun, for phonto wallpapers. Copied unchanged from Pinakothiki's
-// wallpapers/museslabs/common.glsl (GPL-3.0-or-later, by museslabs), whose
-// comment invites you to copy it:
+// wallpapers/museslabs/common.glsl, which museslabs also wrote:
 // https://github.com/museslabs/pinakothiki/blob/main/wallpapers/museslabs/common.glsl
+// This copy is under the MIT license of phonto-skills, so a wallpaper under
+// any license can use it.
 //
 // Paste it into your common.glsl. It reads iDate and iLocation. Without a
 // [location] in the user's config.toml, iLocation is the equator at the middle
