@@ -22,8 +22,9 @@
 # phonto runs with a new, empty configuration in a temporary folder. So it
 # never reads or writes your own config.toml, and it never runs your own
 # [[input]] commands. Each input keeps its default from manifest.toml unless
-# you give it a value with --input or --command. RUST_LOG defaults to
-# warn, so a command that fails or prints a word shows a warning.
+# you give it a value with --input or --command. When an input is given
+# twice, the last one wins. RUST_LOG defaults to warn, so a command that
+# fails or prints a word shows a warning.
 #
 # It writes OUT/<name>-<seconds>s.png for each moment (with several sizes,
 # OUT/<name>-<WxH>-<seconds>s.png) and, with ImageMagick, OUT/<name>-sheet.png
@@ -48,7 +49,7 @@ while [ $# -gt 0 ]; do
     -a|--at) need "$@"; moments="$2"; shift 2 ;;
     -s|--size) need "$@"; size="$2"; shift 2 ;;
     -o|--out) need "$@"; out="$2"; shift 2 ;;
-    -i|--input) need "$@"; inputs+=("value:$2"); shift 2 ;;
+    -i|--input) need "$@"; inputs+=("input:$2"); shift 2 ;;
     -c|--command) need "$@"; inputs+=("command:$2"); shift 2 ;;
     -d|--define) need "$@"; defines+=("$2"); shift 2 ;;
     -l|--location) need "$@"; location="$2"; shift 2 ;;
@@ -92,18 +93,35 @@ mkdir -p "$work/config/phonto"
 # A TOML basic string: backslashes and quotes escaped.
 toml_string() { printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"; }
 
+# The names in the pack's [inputs] table. A single .glsl file has none.
+declared=""
+if [ -d "$target" ]; then
+  declared="$(awk '/^[ \t]*\[/ { s = ($0 ~ /^[ \t]*\[inputs\][ \t]*(#.*)?$/); next }
+    s && /^[ \t]*[A-Za-z]/ { sub(/^[ \t]*/, ""); sub(/[ \t]*=.*/, ""); printf " %s", $0 }' "$target/manifest.toml")"
+fi
+
 config="$work/config/phonto/config.toml"
 : > "$config"
 if [ -n "$location" ]; then
   printf '[location]\nlatitude = %s\nlongitude = %s\n\n' "${location%%,*}" "${location#*,}" >> "$config"
 fi
-for entry in ${inputs[@]+"${inputs[@]}"}; do
-  kind="${entry%%:*}"; rest="${entry#*:}"
+# Newest first, and each name once: phonto uses the first entry for a name.
+seen=" "
+i=${#inputs[@]}
+while [ "$i" -gt 0 ]; do
+  i=$((i - 1))
+  kind="${inputs[$i]%%:*}"; rest="${inputs[$i]#*:}"
+  case "$rest" in *=*) ;; *) echo "render.sh: --$kind takes NAME=VALUE, not '$rest'" >&2; exit 2 ;; esac
   name_in="${rest%%=*}"; value="${rest#*=}"
   case "$name_in" in
     ''|[!A-Za-z]*|*[!A-Za-z0-9_]*) echo "render.sh: '$name_in' is not an input name" >&2; exit 2 ;;
   esac
-  if [ "$kind" = value ]; then value="echo $value"; fi
+  case "$seen" in *" $name_in "*) continue ;; esac
+  seen="$seen$name_in "
+  case "$declared " in *" $name_in "*) ;;
+    *) echo "render.sh: warning: $wallpaper declares no input '$name_in', so phonto ignores --$kind $name_in" >&2 ;;
+  esac
+  if [ "$kind" = input ]; then value="echo $value"; fi
   printf '[[input]]\nname = "%s"\ncommand = %s\nevery = 1\n\n' "$name_in" "$(toml_string "$value")" >> "$config"
 done
 
