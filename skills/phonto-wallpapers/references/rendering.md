@@ -21,9 +21,11 @@ XDG_CONFIG_HOME="$(mktemp -d)" phonto dump ./my-pack --at 5 --size 1600x900 -o f
 
 - `--at` is the second of `iTime` (default 0). dump draws every frame from 0 to `--at` at the pack's `fps` (60 when uncapped), so buffers, simulations and videos evolve exactly as on screen. A long `--at` takes longer.
 - `--size WxH` is the image size (default 1920x1080). It is the size before `render_scale`.
-- `-o`/`--out` is required. The format follows the extension.
-- `dump` takes a `.glsl` file, a pack folder, its `manifest.toml`, or `pinakothiki:<id>`.
-- dump has no flags for inputs. It reads `[[input]]` and `[location]` from `$XDG_CONFIG_HOME/phonto/config.toml` and runs each input command once. It writes a default config.toml there if none exists. So always give it a temporary `XDG_CONFIG_HOME`: then it never writes to the user's config and never runs the user's own commands.
+- `-o`/`--out` is required. The format follows the extension: `.png`, `.webp` or `.bmp`. Never `.jpg`: the frame has alpha, so dump fails and leaves a 0-byte file.
+- `dump` takes a `.glsl` file, a pack folder (one with `manifest.toml`), its `manifest.toml`, or `pinakothiki:<id>`.
+- A folder with a `.glsl` and no `manifest.toml` is not a wallpaper to phonto. `phonto <folder>` and `phonto dump <folder>` take it for a video and fail with `Error: no video track in asset`. Give phonto the `.glsl` path instead (`phonto ./embers/embers.glsl`), or make the folder a pack. render.sh renders the single `.glsl` for you and says so.
+- dump has no flags for inputs. It reads `[[input]]` and `[location]` from `$XDG_CONFIG_HOME/phonto/config.toml` and runs each input command once. It writes a default config.toml there if none exists. So always give it a new, absolute temporary `XDG_CONFIG_HOME`: then it never writes to the user's config and never runs the user's own commands.
+- phonto prints errors only. A command that fails or prints a word shows nothing and leaves the default, unless `RUST_LOG=warn` is set. render.sh sets it.
 - The time of day, dark mode and the battery are the real ones at the moment you run it. The pointer is absent, the sound silent, the keyboard idle, one display.
 - Never run `phonto <wallpaper>` without `dump`: that replaces the user's desktop wallpaper and keeps running.
 
@@ -40,11 +42,15 @@ scripts/render.sh ./my-pack --location 64.1,-21.9 --define HOUR=21.5
 PHONTO=/path/to/phonto scripts/render.sh ./my-pack
 ```
 
-It writes `OUT/<name>-<seconds>s.png` per moment and, if ImageMagick is installed, `OUT/<name>-sheet.png` with all of them labelled, two per row. Without `-o`, OUT is a new folder under `$TMPDIR` or `/tmp`, so frames never land in a repository; the script prints every path. `--size "1600x900 1080x1920"` renders each moment at each size (`OUT/<name>-<WxH>-<seconds>s.png`).
+It writes `OUT/<name>-<seconds>s.png` per moment. Without `-o`, OUT is a new folder under `$TMPDIR` or `/tmp`, so frames never land in a repository. The script prints every path. `--size "1600x900 1080x1920"` renders each moment at each size (`OUT/<name>-<WxH>-<seconds>s.png`).
 
-Look at the sheet first for the overall picture, then at single frames. The sheet is scaled down: judge thin lines, small text, dither and banding only on full-size frames or 1:1 crops (`magick frame.png -crop 640x360+960+540 crop.png`).
+With two or more frames and ImageMagick installed, it also writes `OUT/<name>-sheet.png`, two frames per row. When it makes no sheet, or a sheet without labels, it prints one line saying why. Then open the frames in the order printed.
 
-`--define` renders a copy with `#define NAME VALUE` replaced in every `.glsl` file; the wallpaper itself is never changed. It fails if no such `#define` line exists.
+Look at the sheet first for the overall picture, then at single frames. The sheet is scaled down: judge thin lines, small text, dither and banding only on full-size frames or 1:1 crops (`magick frame.png -crop 640x360+960+540 +repage crop.png`). ImageMagick 6, as on Debian and Ubuntu, has no `magick`: write `convert` instead.
+
+It warns when you give an input the wallpaper does not declare, because phonto ignores it without a word. When you give the same input twice, the last value wins.
+
+`--define` renders a copy with `#define NAME VALUE` replaced in every `.glsl` file; the wallpaper itself is never changed. It fails if no such `#define` line exists. A define keeps the type you write: write `21.0` for a float switch, because GLSL has no int to float conversion and `HOUR >= 0.0` with `HOUR` set to `21` does not compile. Switches read through `float()`, as below, take both.
 
 Open the PNGs with your image-viewing tool (the Read tool in Claude Code). If you cannot view images, tell the user where the frames are and ask them to look before you go on.
 
@@ -74,8 +80,8 @@ What dump cannot fake (the hour, dark mode, a click, the pointer, sound, a secon
 // DEMO_POINTER: 1 puts the pointer at the middle and presses at 2 s.
 #define DEMO_POINTER 0
 
-float hourNow() { return HOUR >= 0.0 ? HOUR : iDate.w / 3600.0; }
-float darkMode() { return DARK >= 0 ? float(DARK) : iColorScheme; }
+float hourNow() { float h = float(HOUR); return h >= 0.0 ? h : iDate.w / 3600.0; }
+float darkMode() { float d = float(DARK); return d >= 0.0 ? d : iColorScheme; }
 vec4 pointer() {
 #if DEMO_POINTER
     return vec4(0.5 * iImageResolution.xy, 1.0, iTime > 2.0 && iTime < 2.3 ? 1.0 : 0.0);
@@ -111,21 +117,28 @@ Then route every read through these helpers and render with `scripts/render.sh .
 To check a number instead of a picture:
 
 - Make a switch that draws the buffer or the value on screen (a bar, a colour), then render.
-- Read a pixel of a frame with ImageMagick: `magick frame.png -format '%[pixel:p{20,30}]' info:` (y counts from the top in the PNG).
+- Read a pixel of a frame with ImageMagick: `magick frame.png -format '%[pixel:p{20,30}]' info:` (y counts from the top in the PNG; `convert` on ImageMagick 6).
 - Render a debug pass: temporarily point `[image] shader` at a small `debug.glsl` that shows `texelFetch(iChannel0, ...)` scaled to 0-1. Remove it afterwards.
 
 ## Compile errors
 
-dump stops at the first pass that does not compile:
+dump stops at the first pass that does not compile. On macOS:
 
 ```text
 Error: interactive wallpaper `my-pack`
 Caused by:
     0: compile pass `state` (0:N is line N of .../state.glsl, 1:N of .../common.glsl, 2:N is phonto's main())
-    1: shader compile failed: 1:3(1): error: syntax error, unexpected '}', expecting ',' or ';'
+    1: ERROR: 1:38: '' :  syntax error, unexpected RIGHT_BRACE
 ```
 
-`1:3(1)` is the common file, line 3, column 1. Fix and render again. The usual causes are in [shadertoy.md](shadertoy.md#glsl-es-300-rules) (int and float mixed, missing `;`, a redeclared uniform, a name that is a keyword).
+`1:38` is line 38 of `common.glsl`. The first number names the file, as the `compile pass` line lists.
+
+- macOS (glslang) gives no column and stops at the first error. Fix it and render again until the pass compiles.
+- Linux with Mesa writes `shader compile failed: 1:38(1): error: ...`, with the column in brackets.
+- After `Metal rejected the translated shader` (macOS), the line numbers are in the generated Metal code, not in your files.
+- After `--define`, the paths name a deleted copy. The line numbers still match your files.
+
+The usual causes are in [shadertoy.md](shadertoy.md#glsl-es-300-rules) (int and float mixed, missing `;`, a redeclared uniform, a name that is a keyword).
 
 phonto compiles with the GPU driver on Linux, with glslang and SPIRV-Cross on macOS, and the gallery compiles with the browser's WebGL 2. Strict, standard GLSL ES 3.00 compiles in all three. If a frame is black or wrong without an error, suspect uninitialised variables, division by zero, `pow` or `sqrt` of a negative, `normalize(vec2(0))`, or NaN stored in a buffer (it never goes away: guard writes with `if (any(isnan(v))) v = fallback;`).
 
@@ -143,5 +156,5 @@ The difference is the cost of `20 × fps` frames at that size. Divide by the fra
 ## When dump cannot run
 
 - `phonto: command not found`, or `phonto --help` lists no `gallery` and `settings` commands: phonto is missing or older than 0.6.0. Ask the user to install or update it (https://museslabs.org/docs/phonto/installing/), or for the path of a newer build (`PHONTO=/path scripts/render.sh ...`).
-- Linux: `connect to Wayland display ... Could not find wayland compositor`. dump needs a GL context from the user's Wayland session. Run it inside the session (`WAYLAND_DISPLAY` set), not over plain SSH or in a container.
+- Linux: `connect to Wayland display ... Could not find wayland compositor`. dump needs a GL context from the user's Wayland session: `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` set, as in a terminal of that session. Plain SSH and containers have neither.
 - No way to render: write the shader with extra care, keep it simple, and ask the user to run the render script and send you the frames, or to describe what they see.
