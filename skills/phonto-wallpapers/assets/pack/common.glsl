@@ -6,19 +6,21 @@
 // Positions are in screen heights: y from 0 at the bottom to 1 at the top,
 // and x in the same units. Each workspace is one screen width further right.
 
-// Preview switches, for `phonto dump` (scripts/render.sh --define). Ship them
-// at their defaults.
+// Preview switches, for scripts/render.sh --define. Ship them at their
+// defaults. float() reads each one, so HOUR=21 and HOUR=21.0 both work.
 // HOUR: 0 to 24 shows that hour; -1 follows the clock.
 #define HOUR -1.0
 // DARK: 0 light, 1 dark, -1 follows the desktop.
 #define DARK -1
 
 float hourNow() {
-    return HOUR >= 0.0 ? HOUR : iDate.w / 3600.0;
+    float hour = float(HOUR);
+    return hour >= 0.0 ? hour : iDate.w / 3600.0;
 }
 
 float darkMode() {
-    return DARK >= 0 ? float(DARK) : iColorScheme;
+    float dark = float(DARK);
+    return dark >= 0.0 ? dark : iColorScheme;
 }
 
 vec4 state() {
