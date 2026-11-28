@@ -20,7 +20,8 @@
 # phonto runs with a new, empty configuration in a temporary folder. So it
 # never reads or writes your own config.toml, and it never runs your own
 # [[input]] commands. Each input keeps its default from manifest.toml unless
-# you give it a value with --input or --command.
+# you give it a value with --input or --command. RUST_LOG defaults to
+# warn, so a command that fails or prints a word shows a warning.
 #
 # It writes OUT/<name>-<seconds>s.png for each moment (with several sizes,
 # OUT/<name>-<WxH>-<seconds>s.png) and, with ImageMagick, OUT/<name>-sheet.png
@@ -61,6 +62,7 @@ command -v "$phonto" >/dev/null 2>&1 || {
   echo "render.sh: no phonto at '$phonto'. Install phonto 0.6.0 or newer, or pass --phonto PATH" >&2
   exit 2
 }
+export RUST_LOG="${RUST_LOG:-warn}"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/phonto-render.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
