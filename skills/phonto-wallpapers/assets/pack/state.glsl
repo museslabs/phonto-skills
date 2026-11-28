@@ -2,7 +2,7 @@
 // workspace that the input gives, so a switch pans the view instead of
 // jumping. A command can print anything, so the input is clamped first.
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
-    float target = clamp(iInput.workspace, 1.0, 99.0);
+    float target = clamp(workspaceNow(), 1.0, 99.0);
     vec4 s = state();
     // Buffers start as zeros, and iFrame starts again after a resize: start
     // at the workspace itself, not at 0.

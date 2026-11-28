@@ -12,6 +12,9 @@
 #define HOUR -1.0
 // DARK: 0 light, 1 dark, -1 follows the desktop.
 #define DARK -1
+// DEMO_STEP: 1 switches from workspace 1 to 3 at 2 s, so that a render at
+// --at "1.9 2.2 2.6 4" shows the view easing.
+#define DEMO_STEP 0
 
 float hourNow() {
     float hour = float(HOUR);
@@ -21,6 +24,10 @@ float hourNow() {
 float darkMode() {
     float dark = float(DARK);
     return dark >= 0.0 ? dark : iColorScheme;
+}
+
+float workspaceNow() {
+    return float(DEMO_STEP) > 0.0 ? (iTime < 2.0 ? 1.0 : 3.0) : iInput.workspace;
 }
 
 vec4 state() {
