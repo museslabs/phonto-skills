@@ -4,7 +4,9 @@
 #
 #   render.sh WALLPAPER [options]
 #
-# WALLPAPER is a .glsl file or a pack folder (with manifest.toml).
+# WALLPAPER is a .glsl file, a pack folder, or its manifest.toml. A folder
+# with one .glsl and no manifest.toml renders that .glsl, because phonto
+# would take the folder for a video.
 #
 #   -a, --at "1 4 10"       the seconds to render (default "1 4 10")
 #   -s, --size "WxH ..."    the size of each frame, or several sizes
@@ -65,6 +67,24 @@ command -v "$phonto" >/dev/null 2>&1 || {
 }
 export RUST_LOG="${RUST_LOG:-warn}"
 
+# The frames are named after the folder or the .glsl the caller gave. phonto
+# gets the pack folder, or the .glsl file of a folder without a manifest.
+target="${wallpaper%/}"
+case "$target" in manifest.toml|*/manifest.toml) target="$(dirname "$target")" ;; esac
+name="$(basename "$target")"
+name="${name%.glsl}"
+[ "$name" != . ] || name="$(basename "$PWD")"
+if [ -d "$target" ] && [ ! -f "$target/manifest.toml" ]; then
+  set -- "$target"/*.glsl
+  [ -f "$1" ] || set --
+  if [ $# -ne 1 ]; then
+    echo "render.sh: $target has no manifest.toml and $# .glsl files. Pass one .glsl file, or add a manifest.toml" >&2
+    exit 2
+  fi
+  echo "render.sh: $target has no manifest.toml, so phonto would take it for a video. Rendering $1 instead" >&2
+  target="$1"
+fi
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/phonto-render.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/config/phonto"
@@ -79,28 +99,25 @@ if [ -n "$location" ]; then
 fi
 for entry in ${inputs[@]+"${inputs[@]}"}; do
   kind="${entry%%:*}"; rest="${entry#*:}"
-  name="${rest%%=*}"; value="${rest#*=}"
-  case "$name" in
-    ''|[!A-Za-z]*|*[!A-Za-z0-9_]*) echo "render.sh: '$name' is not an input name" >&2; exit 2 ;;
+  name_in="${rest%%=*}"; value="${rest#*=}"
+  case "$name_in" in
+    ''|[!A-Za-z]*|*[!A-Za-z0-9_]*) echo "render.sh: '$name_in' is not an input name" >&2; exit 2 ;;
   esac
   if [ "$kind" = value ]; then value="echo $value"; fi
-  printf '[[input]]\nname = "%s"\ncommand = %s\nevery = 1\n\n' "$name" "$(toml_string "$value")" >> "$config"
+  printf '[[input]]\nname = "%s"\ncommand = %s\nevery = 1\n\n' "$name_in" "$(toml_string "$value")" >> "$config"
 done
 
 # With --define, render a copy, so the wallpaper itself never changes. The
 # match is the one the Pinakothiki preview uses for its `defines`.
-target="$wallpaper"
-name="$(basename "${wallpaper%/}")"
-name="${name%.glsl}"
 if [ ${#defines[@]} -gt 0 ]; then
   copy="$work/copy"
   mkdir -p "$copy"
-  if [ -d "$wallpaper" ]; then
-    cp -R "${wallpaper%/}/." "$copy/"
+  if [ -d "$target" ]; then
+    cp -R "$target/." "$copy/"
     target="$copy"
   else
-    cp "$wallpaper" "$copy/"
-    target="$copy/$(basename "$wallpaper")"
+    cp "$target" "$copy/"
+    target="$copy/$(basename "$target")"
   fi
   for define in "${defines[@]}"; do
     key="${define%%=*}"; val="${define#*=}"
