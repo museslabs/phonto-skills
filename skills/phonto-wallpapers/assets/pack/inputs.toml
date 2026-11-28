@@ -1,12 +1,15 @@
-# The commands of <id>. phonto never turns them on by itself. Pick the one
-# for your window manager: --pick 1 is Hyprland, 2 Sway, 3 niri, 4 AeroSpace
-# and 5 yabai.
+# Suggested commands for the `workspace` input, one per window manager.
+# Each prints the number of the focused workspace. Nothing runs until the
+# user turns one on:
 #
-#   phonto settings <id> set-input workspace --suggested --pick 1
-#   phonto settings <id> edit
+#   phonto settings <id> set-input workspace --suggested --pick <n>
 #
-# Each prints the number of the workspace that you are on. phonto runs it
-# five times each second, so the view moves soon after you switch.
+# <n> counts the entries below from 1, in order. phonto skips a broken entry
+# without a word and numbers the rest without it, so after any change run
+# `phonto settings <id>` and check the list against this file.
+#
+# every = 0.2 runs the command five times a second, so the view starts to
+# move within a fifth of a second of a switch.
 
 # Hyprland
 [[input]]
