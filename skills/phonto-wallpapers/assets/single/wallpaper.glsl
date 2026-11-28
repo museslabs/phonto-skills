@@ -3,7 +3,8 @@
 //
 // A single-file phonto wallpaper: one pass at the full size of the screen,
 // at most 60 frames per second, no channels and no inputs. For any of those,
-// make a pack (see assets/pack). Render frames without touching the desktop:
+// or to submit it to Pinakothiki, make a pack (see assets/pack). Render
+// frames without touching the desktop:
 //
 //   scripts/render.sh wallpaper.glsl --define DARK=1
 
