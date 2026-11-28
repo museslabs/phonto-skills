@@ -29,12 +29,12 @@ Even a stateless wallpaper often wants a pack, only to set `fps = 30`.
 
 ## manifest.toml
 
-Unknown keys are errors (`deny_unknown_fields`), at every level. Every key but `[image]` is optional.
+Unknown keys are errors, at every level. Only these keys are required: `[image]` and its `shader`, `name` and `shader` in each `[[buffer]]`, and `buffer` and `names` in `[actions]`.
 
 ```toml
 name = "Rain on glass"       # default: the folder name
-fps = 30                     # frame cap; 0 = the display's rate; default 60; must be > 0 or 0
-render_scale = 0.5           # 0 < x <= 1, default 1. Every pass draws at this part of the screen size
+fps = 30                     # frame cap; 0 = uncapped; default 60
+render_scale = 0.5           # 0 < x <= 1, default 1. Scales the image pass and buffers without size or height
 common = "common.glsl"       # code before the code of every pass (Shadertoy's Common tab)
 audio = false                # true: phonto listens to what the computer plays
 
@@ -46,7 +46,12 @@ size = [64, 4]               # OR height = 300; not both. 1 to 8192 each
 format = "rgba32f"           # rgba16f (default), rgba32f, rgba8
 once = false                 # true: draw only on the first frame of a render target
 
-[image]                      # required: the pass on screen
+[[buffer]]                   # which action is under each pixel
+name = "pick"
+shader = "pick.glsl"
+format = "rgba8"             # required for the [actions] buffer
+
+[image]                      # the pass on screen
 shader = "image.glsl"
 channels = ["drops", "glass.png"]
 
@@ -69,6 +74,8 @@ A buffer is an offscreen pass with two textures (ping-pong), so it can read its 
 | (no `size`, no `height`) | The size of the image pass, as on Shadertoy. |
 | `size = [w, h]` | Fixed size in pixels. For state: one texel per creature, per fighter, per string. |
 | `height = h` | Fixed height; the width follows the screen's aspect ratio. A simulation then looks and runs the same at every resolution. Smooth fields (water, smoke, glow) can be low: 300-540. |
+
+`render_scale` shrinks the image pass and buffers with neither key. A buffer with `size` or `height` keeps exactly that size.
 | `format = "rgba16f"` | Default. Half floats: values outside 0-1, about 3 significant digits. Enough for colour and smooth fields. |
 | `format = "rgba32f"` | Full floats. Use for positions, velocities, times, counters, bit masks. Use `filter = "nearest"` on it: some GPUs cannot filter 32-bit floats, and phonto then forces nearest with a warning. |
 | `format = "rgba8"` | 0-1 in 1/255 steps. Least memory. Required for the actions buffer. |
@@ -107,7 +114,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
 `channels[n]` is `iChannelN`, up to 8. A channel is a string or a table.
 
-- A string is a buffer name if one exists, else an image path in the pack.
+- A string is a buffer name if one exists, else an image path in the pack. So a misspelt buffer name fails as `load texture .../stat`, not as a missing buffer.
 - A table has exactly one of `buffer = "name"`, `texture = "file.png"`, `video = "file.mp4"`, `keyboard = true`, plus optional `filter`, `wrap`, `watch`.
 
 | key | values | default |
@@ -144,7 +151,7 @@ channels = [{ video = "room.mp4" }]
 
 The GPU decodes it, it loops, its sound never plays, and it runs at the speed of `iTime` (it stops when time stops). The channel is black until the first frame. `dump` decodes every frame up to `--at`, so a long `--at` is slow.
 
-For the gallery and for macOS: use MP4 (H.264) or MOV. macOS cannot open WebM or Matroska, although Pinakothiki accepts `.webm`. Keep the file small: re-encode at the size you need, for example `ffmpeg -i in.mov -an -vf scale=1280:-2 -c:v libx264 -crf 26 -preset slow -movflags +faststart out.mp4`. zero-tv shows a video under drawn graphics.
+For the gallery and for macOS: use MP4 (H.264) or MOV. macOS cannot open WebM or Matroska, although Pinakothiki accepts `.webm`. For HEVC, add `-tag:v hvc1`: macOS does not decode HEVC tagged `hev1`. Keep the file small: re-encode at the size you need, for example `ffmpeg -i in.mov -an -vf scale=1280:-2 -c:v libx264 -crf 26 -preset slow -movflags +faststart out.mp4`. zero-tv shows a video under drawn graphics.
 
 ## Limits and errors
 
@@ -155,7 +162,7 @@ For the gallery and for macOS: use MP4 (H.264) or MOV. macOS cannot open WebM or
 | buffer `size` / `height` | 1 to 8192 |
 | inputs | 16 |
 | actions | 1 to 255 |
-| input names | letters, digits, `_`; start with a letter; no `gl_` prefix; no `__` |
+| input names | letters, digits, `_`; start with a letter; no `gl_` prefix; no `__`; not a GLSL keyword or reserved word (`input`, `output`, `filter`, `sample`, `active`, ...). The manifest accepts those, then the shader fails to compile at a line of phonto's header. |
 | action names | letters, digits, `_`, `-` |
 
 Errors phonto gives, and what they mean:
@@ -163,6 +170,8 @@ Errors phonto gives, and what they mean:
 | message (as phonto prints it) | fix |
 | --- | --- |
 | unknown field `frmat`, expected one of `name`, `shader`, ... | A typo or a key at the wrong level. The message lists the valid keys. |
+| data did not match any variant of untagged enum ChannelManifest | A typo or a wrong value inside a channel table `{ ... }`. The valid keys are `buffer`, `texture`, `video`, `keyboard`, `filter`, `wrap`, `watch`. |
+| missing field `image` (or `name`, `shader`, ...) | A required key is missing. See the top of [manifest.toml](#manifesttoml). |
 | no [[buffer]] is named `x` | A channel or `[actions]` names a buffer that does not exist. |
 | set exactly one of `buffer`, `texture`, `video`, or `keyboard` | A channel table with none or two of them. |
 | filter = "mipmap" is only supported for textures, not buffers or videos | Use `linear` or `nearest` on buffers and videos. |
@@ -170,5 +179,6 @@ Errors phonto gives, and what they mean:
 | the actions buffer `x` must set format = "rgba8" | Add `format = "rgba8"` to that buffer. |
 | ... does not define `mainImage(out vec4, in vec2)` | Every pass needs `mainImage`, buffers too. |
 | `x` is not a GLSL name. Use letters, digits, and _, and start with a letter | Rename the `[inputs]` key. |
-| load texture ... | The image is missing or not a supported format (SVG is not). |
-| shader compile failed: 0:N(C): error: ... | Line N, column C of the pass file (`1:N` is the common file). |
+| load texture ... | The image is missing or not a supported format (SVG is not), or a short channel string misspells a buffer name. |
+| Linux: shader compile failed: 0:N(C): error: ... | Line N, column C of the pass file (`1:N` is the common file). |
+| macOS: ERROR: 0:N: ... | Line N of the pass file (`1:N` is the common file). No column, and only the first error. |
