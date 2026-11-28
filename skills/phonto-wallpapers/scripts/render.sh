@@ -30,6 +30,7 @@
 set -euo pipefail
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit "${1:-0}"; }
+need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "render.sh: $1 needs a value" >&2; exit 2; }; }
 
 wallpaper=""
 moments="1 4 10"
@@ -42,14 +43,14 @@ defines=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    -a|--at) moments="$2"; shift 2 ;;
-    -s|--size) size="$2"; shift 2 ;;
-    -o|--out) out="$2"; shift 2 ;;
-    -i|--input) inputs+=("value:$2"); shift 2 ;;
-    -c|--command) inputs+=("command:$2"); shift 2 ;;
-    -d|--define) defines+=("$2"); shift 2 ;;
-    -l|--location) location="$2"; shift 2 ;;
-    -p|--phonto) phonto="$2"; shift 2 ;;
+    -a|--at) need "$@"; moments="$2"; shift 2 ;;
+    -s|--size) need "$@"; size="$2"; shift 2 ;;
+    -o|--out) need "$@"; out="$2"; shift 2 ;;
+    -i|--input) need "$@"; inputs+=("value:$2"); shift 2 ;;
+    -c|--command) need "$@"; inputs+=("command:$2"); shift 2 ;;
+    -d|--define) need "$@"; defines+=("$2"); shift 2 ;;
+    -l|--location) need "$@"; location="$2"; shift 2 ;;
+    -p|--phonto) need "$@"; phonto="$2"; shift 2 ;;
     -h|--help) usage 0 ;;
     -*) echo "render.sh: unknown option $1" >&2; usage 2 >&2 ;;
     *) [ -z "$wallpaper" ] || { echo "render.sh: one wallpaper at a time" >&2; exit 2; }
