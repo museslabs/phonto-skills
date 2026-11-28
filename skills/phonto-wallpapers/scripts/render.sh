@@ -43,6 +43,7 @@ phonto="${PHONTO:-phonto}"
 location=""
 inputs=()
 defines=()
+hint=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -138,18 +139,25 @@ if [ ${#defines[@]} -gt 0 ]; then
     target="$copy/$(basename "$target")"
   fi
   for define in "${defines[@]}"; do
+    case "$define" in [A-Za-z_]*=?*) ;; *) echo "render.sh: --define takes NAME=VALUE, not '$define'" >&2; exit 2 ;; esac
     key="${define%%=*}"; val="${define#*=}"
     found=0
     while IFS= read -r file; do
-      if awk -v k="$key" 'BEGIN { re = "^[ \t]*#define[ \t]+" k "[ \t]" } $0 ~ re { f = 1 } END { exit !f }' "$file"; then
-        awk -v k="$key" -v v="$val" '
-          BEGIN { re = "^[ \t]*#define[ \t]+" k "[ \t]" }
-          $0 ~ re { match($0, "^[ \t]*#define[ \t]+" k "[ \t]+"); print substr($0, 1, RLENGTH) v; next }
-          { print }' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
-        found=1
-      fi
+      line="$(awk -v k="$key" 'match($0, "^[ \t]*#define[ \t]+" k "[ \t]+") { print substr($0, RLENGTH + 1); f = 1; exit }
+        END { exit !f }' "$file")" || continue
+      old="${line%%[ 	/]*}"
+      awk -v k="$key" -v v="$val" '
+        match($0, "^[ \t]*#define[ \t]+" k "[ \t]+") { print substr($0, 1, RLENGTH) v; next }
+        { print }' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+      found=1
     done < <(find "$copy" -name '*.glsl' -type f)
     [ "$found" = 1 ] || { echo "render.sh: no '#define $key <value>' line in the shaders" >&2; exit 2; }
+    # GLSL has no int to float conversion, so 21 for a float switch can fail
+    # to compile. Say so only if dump fails.
+    case "$old" in *[0-9].*|*.[0-9]*)
+      case "$val" in *.*|*[!0-9-]*) ;; *) hint="$hint
+render.sh: $key was the float $old and is now the int $val. If the error is about int and float, write $val.0" ;; esac ;;
+    esac
   done
 fi
 
@@ -165,7 +173,7 @@ for sz in $size; do
   for at in $moments; do
     if [ "$sizes" -gt 1 ]; then file="$out/$name-$sz-${at}s.png"; else file="$out/$name-${at}s.png"; fi
     if ! XDG_CONFIG_HOME="$work/config" "$phonto" dump "$target" --at "$at" --size "$sz" -o "$file"; then
-      echo "render.sh: phonto dump failed at --at $at --size $sz (see the error above)" >&2
+      echo "render.sh: phonto dump failed at --at $at --size $sz (see the error above)$hint" >&2
       exit 1
     fi
     frames+=("$file")
