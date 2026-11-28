@@ -136,13 +136,21 @@ for sz in $size; do
 done
 
 # One sheet with every moment, two to a row, each labelled with its time.
+# ImageMagick 7 has `magick montage`, ImageMagick 6 only `montage`.
 if [ ${#frames[@]} -gt 1 ]; then
   sheet="$out/$name-sheet.png"
   montage=""
   if command -v magick >/dev/null 2>&1; then montage="magick montage"
   elif command -v montage >/dev/null 2>&1; then montage="montage"; fi
-  if [ -n "$montage" ] && $montage -label '%t' "${frames[@]}" -tile 2x -geometry '800x450>+6+6' \
-      -background '#808080' "$sheet" 2>/dev/null; then
+  tile() { $montage "$@" "${frames[@]}" -tile 2x -geometry '800x450>+6+6' -background '#808080' "$sheet" 2>/dev/null; }
+  if [ -z "$montage" ]; then
+    echo "render.sh: no sheet, because ImageMagick is not installed. Open the frames" >&2
+  elif tile -label '%t'; then
     echo "$sheet"
+  elif tile; then
+    echo "render.sh: the sheet has no labels, because ImageMagick found no font. Frames run left to right, as printed" >&2
+    echo "$sheet"
+  else
+    echo "render.sh: no sheet, because ImageMagick montage failed. Open the frames" >&2
   fi
 fi
