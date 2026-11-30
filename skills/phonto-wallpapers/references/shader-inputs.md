@@ -40,17 +40,17 @@ void main() {
 
 So:
 
-- Do not write `#version`, precision lines or `uniform` declarations for these names. A redeclared uniform is a compile error. A `#version` line in your file becomes an empty line.
+- Do not write `#version`, precision lines or `uniform` declarations for these names. macOS accepts a redeclared uniform of the same type, but Linux rejects it, so a shader that renders on a Mac can fail on Linux. A `#version` line in your file becomes an empty line.
 - `fragColor` starts as opaque black. In a buffer, alpha is a fourth value you can store. In the image pass, alpha is always 1.
 - `iInput` exists only when the manifest has `[inputs]`. A single `.glsl` file has no `[inputs]`, so it cannot use `iInput`.
 - `iActionLabel()` and its friends exist only when the manifest has `[actions]`. Do not name anything `iActionLabels`, `iActionCount` or `PHONTO_MAX_LABEL`.
-- Compile errors use these source numbers: `0:12` is line 12 of the pass file, `1:12` is line 12 of the common file, `2:N` is phonto's `main()`. Mesa adds the column: `0:3(12)`.
+- Compile errors use these source numbers: `0:12` is line 12 of the pass file, `1:12` is line 12 of the common file, `2:N` is phonto's `main()`. Linux (Mesa) adds the column: `0:12(5)`. macOS prints `ERROR: 0:12:` with no column, and only the first error, so fix it and compile again to find the next. An error on an `[inputs]` name (`'input' : Reserved word`) points into phonto's header, not your file: rename the key.
 
 ## Uniforms
 
 | uniform | type | value |
 | --- | --- | --- |
-| `iResolution` | `vec3` | Size of this pass in pixels, `z` = 1. For a buffer with `size` or `height`, that size. Already multiplied by `render_scale`. |
+| `iResolution` | `vec3` | Size of this pass in pixels, `z` = 1. For a buffer with `size`, that size; with `height`, that height. Otherwise the screen size × `render_scale`. |
 | `iImageResolution` | `vec3` | phonto only. Size of the image pass. `iMouse` and `iPointer` are in these pixels. |
 | `iTime` | `float` | Seconds of playback. Stops during a pause (battery pause, hidden on macOS). Wraps to 0 after 24 hours. |
 | `iTimeDelta` | `float` | Seconds since the last frame. At most 0.25, or two frame periods below 8 fps. |
@@ -58,7 +58,7 @@ So:
 | `iFrame` | `int` | Frames drawn on this display since its render target was made. Starts again at 0 when the display changes size. Use `iFrame == 0` to initialise state. |
 | `iDate` | `vec4` | Year, month 0-11, day 1-31, seconds since local midnight. Local time. |
 | `iMouse` | `vec4` | As on Shadertoy. See [the pointer](#the-pointer-and-clicks). |
-| `iPointer` | `vec4` | phonto only. `xy` pointer position, `z` 1 while over the wallpaper, `w` 1 while the left button is down. |
+| `iPointer` | `vec4` | phonto only. `xy` pointer position, `z` 1 while over the visible desktop, `w` 1 while the left button is down. |
 | `iAudio` | `vec4` | phonto only. Smoothed bass, mids, treble, volume, each 0-1. 0 unless the manifest has `audio = true`. |
 | `iSpectrum[32]` | `float[32]` | phonto only. 32 smoothed bands, 40 Hz to 11 kHz, log scale, 0-1. 0 without `audio = true`. |
 | `iChroma[12]` | `float[12]` | phonto only. Strength of each note name C, C#, ... B over 130 Hz-5 kHz, 0-1. The strongest is near 1 while sound plays. 0 without `audio = true`. |
@@ -82,7 +82,7 @@ You test with `phonto dump`, and people first see your wallpaper in the gallery'
 | input | `phonto dump` | Pinakothiki preview (browser) |
 | --- | --- | --- |
 | `iTime` | `--at`. dump draws every frame from 0 at the pack's `fps` (60 if uncapped), so buffers evolve as on screen. | Real time. With reduced motion, frame 0 shows until the viewer presses Play. |
-| `iDate` | The real clock now. | The real clock. The `hour` control replaces the time of day. |
+| `iDate` | The real clock now. | The real clock. The `hour` control replaces the time of day. It shows when the code reads `iLocation` and `[preview] controls` is unset, or when `controls` lists `"hour"`. |
 | `iLocation` | `[location]` of the config, else the equator default. | Always the equator default (`w` = 0). |
 | `iColorScheme` | The real desktop setting now. | The page theme (light or dark). |
 | `iBattery` | The real battery now. | `1, 0, 1, 0` (no battery) unless the `battery` control shows. |
@@ -103,7 +103,7 @@ You test with `phonto dump`, and people first see your wallpaper in the gallery'
 - `iMouse` and `iPointer` are always in image-pass pixels. In a buffer with its own size: `vec2 m = iPointer.xy * iResolution.xy / iImageResolution.xy;`.
 - Images and videos load with `uv = (0, 0)` at their bottom-left corner, so `texture(iChannel0, fragCoord / iResolution.xy)` shows them upright.
 - Read state texels exactly with `texelFetch(iChannel0, ivec2(i, 0), 0)`, not `texture()`.
-- With `render_scale` below 1, `iResolution` is the smaller size and phonto scales the image up.
+- With `render_scale` below 1, `iResolution` of the image pass and of buffers without `size` or `height` is the smaller size, and phonto scales the image up.
 - On macOS, the screen size is in points, so a Retina display that looks like 2560x1440 draws 2560x1440 pixels.
 
 ## The pointer and clicks
@@ -120,7 +120,7 @@ You test with `phonto dump`, and people first see your wallpaper in the gallery'
 Where the pointer reaches the wallpaper:
 
 - Wayland: only where no window covers the desktop.
-- macOS: everywhere, also under windows. Only a click on the desktop reaches it. Finder also gets the click (it deselects icons, and by default macOS moves windows away; the user can set System Settings > Desktop & Dock > Click wallpaper to reveal desktop to "Only in Stage Manager").
+- macOS: `iPointer.xy` follows the pointer everywhere, also under windows. `iPointer.z` is 1 only where the desktop is under the pointer, so gate hover effects on `z` or they follow the pointer behind every window. Only a click on the desktop reaches `iMouse`. Finder also gets the click (it deselects icons, and by default macOS moves windows away; the user can set System Settings > Desktop & Dock > Click wallpaper to reveal desktop to "Only in Stage Manager").
 
 Keep state from clicks in a buffer (see [packs.md](packs.md#state-in-a-buffer)). To trigger something once per click, compare in the buffer: `if (iMouse.w > 0.0) { ...store abs(iMouse.zw) and iTime... }`.
 
@@ -145,13 +145,13 @@ Set `audio = true` in the manifest. Then `iAudio`, `iSpectrum` and `iChroma` car
 
 - `iColorScheme`: follow it for colours when it fits the idea. A change shows at once. On Linux it comes from the XDG desktop portal (GNOME, KDE, GTK portal). Without a portal it is 0.
 - `iBattery`: charge, charging, AC, has-battery. A desktop has no battery: `w` = 0 and `x` = 1. Always handle `w` = 0.
-- `iDate.w / 3600.0` is the local hour. For light that follows the real day, use the sun (below), not fixed hours.
+- `iDate.w / 3600.0` is the local hour. For light that follows the real day, use the sun (below), not fixed hours: away from the equator, fixed hours are an hour or more wrong in winter and in summer. The pack template does this with `sunElevation()`.
 
 ## The sun
 
-`assets/sun.glsl` has `vec4 sun()`, copied from Pinakothiki's `wallpapers/museslabs/common.glsl`. It returns `x` elevation in degrees, `y` azimuth from north towards east in degrees, `z` sunrise and `w` sunset in seconds since local midnight (`-1, -1` in a polar night; `0, 86400` in a polar day). It uses `iDate` and `iLocation` and needs a `PI` constant. Copy it into your `common.glsl`.
+`assets/sun.glsl` has `vec4 sun(float seconds)`. Pass `iDate.w`, or the seconds your hour switch gives, so that `--define HOUR=...` moves the sun too. It returns `x` elevation in degrees, `y` azimuth from north towards east in degrees, `z` sunrise and `w` sunset in seconds since local midnight (`-1, -1` in a polar night; `0, 86400` in a polar day). It reads the date from `iDate`, the place from `iLocation`, and needs a `PI` constant. Copy it into your `common.glsl`. For the elevation alone, copy `sunElevation()` from `assets/pack/common.glsl`.
 
-Typical use: day when `s.x > 0.0`, twilight for `-6.0 < s.x < 0.0`, night below. Map the day between sunrise and sunset to a 0-1 "day progress" for colours (koi/common.glsl, `hourOfDay()`).
+Typical use: day when `s.x > 0.0`, twilight for `-6.0 < s.x < 0.0`, night below. Map the day between sunrise and sunset to a 0-1 "day progress" for colours (koi/common.glsl, `hourOfDay()`). Far north in summer the sunset can fall after midnight, so `w < z`: take the day length as `s.w > s.z ? s.w - s.z : s.w + 86400.0 - s.z`, and check `s.z < 0.0` (polar night) first.
 
 Without `[location]`, the sun rises near 06:00 and sets near 18:00 every day. Tell users to set `[location]` in config.toml in your description if your wallpaper follows the sun.
 

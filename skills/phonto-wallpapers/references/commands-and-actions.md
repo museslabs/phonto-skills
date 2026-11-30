@@ -1,9 +1,10 @@
 # Inputs, commands and actions
 
-How a wallpaper reads numbers from the user's commands, and runs the user's commands on a click. From phonto's `src/procedural/pack.rs`, `commands.rs`, `actions.rs`, `src/config.rs` and `src/settings.rs`. Newest version online: https://museslabs.org/docs/phonto/commands-and-actions/ and https://museslabs.org/docs/phonto/wallpaper-settings/
+How a wallpaper reads numbers from the user's commands, and runs the user's commands on a click. Newest version online: https://museslabs.org/docs/phonto/commands-and-actions/ and https://museslabs.org/docs/phonto/wallpaper-settings/
 
 ## Contents
 
+- [Telling the user how to turn a command on](#telling-the-user-how-to-turn-a-command-on)
 - [The trust model](#the-trust-model)
 - [Declaring inputs](#declaring-inputs)
 - [inputs.toml: suggesting commands](#inputstoml-suggesting-commands)
@@ -12,17 +13,59 @@ How a wallpaper reads numbers from the user's commands, and runs the user's comm
 - [Known names and tested commands](#known-names-and-tested-commands)
 - [Testing a command](#testing-a-command)
 - [Actions](#actions)
-- [What the user does](#what-the-user-does)
+
+## Telling the user how to turn a command on
+
+Never edit the user's `config.toml` or settings yourself unless they ask: each command runs as them every few seconds, all day. Give them the commands. Which ones depends on how phonto knows the wallpaper:
+
+```text
+Where does the wallpaper live?
+├── Installed from the gallery, or played as pinakothiki:<id>
+│     → phonto settings <id> ...           (below)
+└── A local folder or .glsl file, including your own work in progress
+      → [[input]] and [[action]] blocks in ~/.config/phonto/config.toml (below)
+```
+
+`phonto settings` takes gallery ids only. Given a path, such as `phonto settings ./desk-rain`, it fails with "is not a wallpaper id". So never give it for a wallpaper that is not in the gallery yet.
+
+A gallery wallpaper (replace `<id>`):
+
+```sh
+phonto settings <id>                                   # what it reads, and the suggestions
+phonto settings <id> set-input busy --suggested        # copy a suggestion from inputs.toml
+phonto settings <id> set-input workspace --suggested --pick 2
+phonto settings <id> set-input busy --command "..." --every 5
+phonto settings <id> set-action browser --label Firefox --command firefox
+phonto settings <id> edit                              # everything, in $VISUAL/$EDITOR
+phonto settings <id> reset
+```
+
+A local wallpaper: the user adds these blocks to `~/.config/phonto/config.toml` (`$XDG_CONFIG_HOME/phonto/config.toml` if that is set) and restarts the wallpaper, because phonto reads the file only when it starts:
+
+```toml
+[[input]]
+name = "load"        # the name in the pack's [inputs]
+command = "LC_ALL=C uptime | sed 's/.*load average[s]*: //' | tr -d ','"
+every = 2            # seconds between runs
+
+[[action]]
+name = "browser"     # a name in the pack's [actions] names
+label = "Firefox"    # optional: the text the wallpaper shows
+command = "firefox"  # optional: without it, a click does nothing
+```
+
+- `[[input]]` needs exactly `name`, `command` and `every`. `[[action]]` needs `name`, and `label` and `command` are optional. A missing or extra key, or two `[[action]]` blocks with one name, stops phonto with an error before it starts.
+- phonto uses the first `[[input]]` with a name. If the file already has one for that name, tell the user to change it instead of adding a second.
+- A block in config.toml applies to every wallpaper that declares that name.
 
 ## The trust model
 
-A pack can come from the internet, so it never runs anything. It only names what it reads (`[inputs]`) and where its click targets are (`[actions]`). The user turns on each command, for one wallpaper (`phonto settings <id>`, stored in `~/.config/phonto/wallpapers/<id>.toml`) or for all wallpapers (`[[input]]` and `[[action]]` in `config.toml`). The wallpaper's settings win over config.toml.
+A pack can come from the internet, so it never runs anything. It only names what it reads (`[inputs]`) and where its click targets are (`[actions]`). The user turns on each command, for one gallery wallpaper (`phonto settings <id>`, stored in `~/.config/phonto/wallpapers/<id>.toml`) or for all wallpapers (`[[input]]` and `[[action]]` in `config.toml`). The wallpaper's settings win over config.toml.
 
 Consequences for you:
 
 - The wallpaper must look good and make sense with no command at all. Most people never turn one on, and the gallery preview runs on defaults and sliders.
 - Never write commands into the manifest; there is no key for it.
-- Do not edit the user's `config.toml` or settings to turn a command on unless they ask. Show them the `phonto settings` command instead.
 
 ## Declaring inputs
 
@@ -61,7 +104,7 @@ Rules that phonto enforces (a broken entry is skipped silently, so the user just
 - Each entry is `[[input]]` with exactly `name`, `command` and `every`. All three are required. Any other key makes phonto skip the entry.
 - `every` is seconds between runs, a number above 0.
 - The comment lines directly above `[[input]]`, with no blank line in between, belong to that entry. `edit` shows them with it. The comment at the top of the file, after a blank line, belongs to no entry; the gallery page shows the whole file.
-- Several entries with the same `name` are choices. `--pick 1` is the first in the file. Name the system or window manager in the first comment line of each, and list the order in the top comment (workspaces/inputs.toml).
+- Several entries with the same `name` are choices. `--pick 1` is the first in the file. Name the system or window manager in the first comment line of each. The pick numbers count only valid entries, so check them with `phonto settings <id>` instead of listing them in a comment.
 - Only entries for names in `[inputs]` are shown.
 
 ## Rules for a suggested command
@@ -74,7 +117,7 @@ A reviewer reads every command, and a user runs it every few seconds all day. Ea
 - **POSIX sh.** phonto runs `sh -c '<command>'`. On Debian and Ubuntu `sh` is dash, not bash: no `[[ ]]`, arrays, `$'...'`, `echo -e`, `<<<`, `source`. Escape inner double quotes as `\"` in TOML.
 - **Locale-proof.** Prefix parsers with `LC_ALL=C` (`uptime` prints `0,52` in some locales).
 - **Numbers only on stdout.** phonto reads 1 to 4 numbers separated by spaces, commas or brackets (a JSON list works; `true`/`false` count as 1/0). Any other word fails the whole reading. Strip units: `tr -dc '0-9.-'` or `awk '{ print $2 }'`.
-- **Exit 0 when it worked.** A non-zero exit keeps the last value and logs a warning. Watch pipelines: `grep -c` exits 1 when it counts 0, so use `awk '/x/ { n++ } END { print n + 0 }'`.
+- **Exit 0 when it worked.** A non-zero exit keeps the last value and logs a warning, which phonto prints only with `RUST_LOG=warn`. Watch pipelines: `grep -c` exits 1 when it counts 0, so use `awk '/x/ { n++ } END { print n + 0 }'`.
 - **Not dependent on the working directory.** Input commands start wherever phonto started. Use absolute paths or `$HOME`.
 - **Explicit when it fails.** For "not available", print a sentinel the shader understands (dashboard prints `-1` for memory without a source, `0` for no temperature sensor) instead of a fake reading.
 - **Bounded.** A command that runs longer than its interval is killed with everything it started, at least 1 s and at most 10 s after it started.
@@ -85,7 +128,7 @@ Do not use a command for what phonto already gives: the time (`iDate`), the batt
 
 ## Intervals
 
-phonto runs each command every `every` seconds (at least 0.1 s) while the wallpaper plays, and pauses with a battery pause. Each run costs a fork of `sh` and its programs, all day. Pick the slowest interval that still feels right.
+phonto runs each command every `every` seconds (at least 0.1 s) while the wallpaper plays. It stops while the wallpaper is paused: on battery with a battery pause, and on macOS also while windows cover it. Each run costs a fork of `sh` and its programs, all day. Pick the slowest interval that still feels right.
 
 | what | `every` |
 | --- | --- |
@@ -135,9 +178,12 @@ command = "yabai -m query --spaces --space | jq .index"
 every = 0.2
 ```
 
+- `aerospace list-workspaces --focused` prints the workspace's name, so it gives a number only for numbered workspaces. Say so in its comment.
+- Hyprland gives a negative id for a special workspace, and Sway -1 for a workspace without a number. Treat `workspace < 1` as "keep the view where it is".
+
 `memory` (Linux `/proc/meminfo`, macOS `memory_pressure`) and `temperature` (Linux hwmon and thermal zones) are long; copy them from Pinakothiki's `wallpapers/dashboard/inputs.toml`.
 
-Other commands, checked on Linux:
+Other commands for Linux, unverified. Test them on the user's system before you suggest them:
 
 ```toml
 # Output volume from 0 to 1, 0 when muted. Linux with PipeWire (wpctl).
@@ -154,7 +200,7 @@ On macOS, `osascript -e 'output volume of (get volume settings)'` prints the vol
 ## Testing a command
 
 1. Run it in a shell on the user's system and check it prints only numbers: `sh -c '<command>'; echo "exit=$?"`. If `dash` exists, also `dash -c '<command>'`.
-2. Run it with the wallpaper: `scripts/render.sh <pack> --command name='<command>'`. Also render with `--input name=<extreme values>` (0, the maximum, a sentinel like -1) and with no input at all (the default).
+2. Run it with the wallpaper: `scripts/render.sh <pack> --command name='<command>'`. A `WARN` line naming the input means phonto rejected the output and rendered the default. Also render with `--input name=<extreme values>` (0, the maximum, a sentinel like -1) and with no input at all (the default).
 3. Check that the TOML string survives: the escaped command in `inputs.toml` must be the command you tested.
 4. For the full user path, see [pinakothiki.md](pinakothiki.md#check-it-as-a-user-would): `phonto settings <id>` against a local copy of the gallery.
 
@@ -191,23 +237,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 - phonto reads the pixel under the pointer in the last frame on screen when the left button goes down, then runs the command. The image pass gets the same click in `iMouse`, so show feedback (zero-tv slides the tape into the VCR).
 - If the targets move (a tape slides out on hover), drop `once` and draw the targets where they are now. Compute target shapes in `common.glsl` so the pick pass and the image pass agree exactly.
 - On Wayland the cursor becomes a hand over an action. On macOS only clicks on the desktop count.
-- A click on an action without a command does nothing; phonto logs which actions have none.
+- A click on an action without a command does nothing. phonto names the actions without a command only with `RUST_LOG=info`.
 - Labels: draw them with `iActionLabel()` (see [shader-inputs.md](shader-inputs.md#action-labels)). Use `iActionHasCommand()` to dim targets that do nothing. Show a sensible default for an empty label (zero-tv shows the tape's name from its video).
 - The user's command runs with `sh -c` in their home folder, in a new session, so the program keeps running after phonto stops. On macOS, `open -a Safari` starts an app.
 - For the gallery preview, give example labels and commands in wallpaper.toml: `[preview.actions.browser]` with `label` and `command`. The preview only shows the command; it never runs it.
-
-## What the user does
-
-Give the user these commands for their wallpaper (replace `<id>`):
-
-```sh
-phonto settings <id>                                   # what it reads, and the suggestions
-phonto settings <id> set-input busy --suggested        # copy a suggestion
-phonto settings <id> set-input workspace --suggested --pick 2
-phonto settings <id> set-input busy --command "..." --every 5
-phonto settings <id> set-action browser --label Firefox --command firefox
-phonto settings <id> edit                              # everything, in $VISUAL/$EDITOR
-phonto settings <id> reset
-```
-
-These work for a wallpaper installed from the gallery or played with `phonto pinakothiki:<id>`. For a pack in a local folder, the user puts `[[input]]` and `[[action]]` entries in `config.toml` (`name`, `command`, `every` and `name`, `label`, `command`).

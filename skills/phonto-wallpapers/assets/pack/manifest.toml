@@ -1,6 +1,8 @@
 # Valleys: a valley of hills for each workspace. Switch workspaces and the
 # view pans to the next valley, each in its own colours. The sky follows the
-# hour, and the night colours come at dark or in dark mode.
+# sun, and the night colours come at dark or in dark mode. Set [location] in
+# config.toml for your own sunrise and sunset; without it, the sun rises near
+# 06:00 and sets near 18:00.
 #
 # A template for a phonto pack with one buffer and one input. Rename it,
 # change it, and delete what you do not need.

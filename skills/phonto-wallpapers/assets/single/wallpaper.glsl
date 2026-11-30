@@ -3,17 +3,19 @@
 //
 // A single-file phonto wallpaper: one pass at the full size of the screen,
 // at most 60 frames per second, no channels and no inputs. For any of those,
-// make a pack (see assets/pack). Render a frame without touching the desktop:
+// or to submit it to Pinakothiki, make a pack (see assets/pack). Render
+// frames without touching the desktop:
 //
-//   phonto dump wallpaper.glsl --at 5 --size 1600x900 -o frame.png
+//   scripts/render.sh wallpaper.glsl --define DARK=1
 
-// Preview switches, for `phonto dump --define` (scripts/render.sh). Ship them
-// at their defaults.
+// Preview switches, for scripts/render.sh --define. Ship them at their
+// defaults. float() reads each one, so DARK=1 and DARK=1.0 both work.
 // DARK: 0 light, 1 dark, -1 follows the desktop.
 #define DARK -1
 
 float darkMode() {
-    return DARK >= 0 ? float(DARK) : iColorScheme;
+    float dark = float(DARK);
+    return dark >= 0.0 ? dark : iColorScheme;
 }
 
 float hash(float n) {

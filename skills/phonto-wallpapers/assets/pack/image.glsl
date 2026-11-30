@@ -16,9 +16,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float aspect = iResolution.x / iResolution.y;
     float view = state().x - 1.0;
 
-    // The day: 0 at night, 1 from mid morning to late afternoon.
-    float hour = hourNow();
-    float day = smoothstep(5.5, 9.0, hour) * (1.0 - smoothstep(17.0, 20.5, hour));
+    // The day: 0 when the sun is 6 degrees below the horizon (the end of
+    // dusk), 1 from 10 degrees above. It follows the season and the place.
+    float day = smoothstep(-6.0, 10.0, sunElevation(secondsNow()));
     float night = max(1.0 - day, darkMode());
 
     vec3 skyLow = mix(vec3(0.97, 0.85, 0.70), vec3(0.14, 0.11, 0.22), night);
